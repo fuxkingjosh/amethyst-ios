@@ -14,6 +14,7 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,8 +27,27 @@ jobs:
           distribution: zulu
           java-version: '8'
 
-      - name: Install build tools
+      - name: Install build tools (Apple Silicon)
+        if: runner.arch == 'ARM64'
         run: brew install ldid make lld
+
+      # Homebrew has no ready-made Intel builds of lld, and compiling it takes hours.
+      - name: Install build tools (Intel)
+        if: runner.arch == 'X64'
+        run: |
+          brew install make
+          mkdir -p "$HOME/tools"
+          curl -fsSL -o "$HOME/tools/ldid" https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_macosx_x86_64
+          curl -fsSL -o "$RUNNER_TEMP/micromamba" https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-osx-64
+          chmod +x "$HOME/tools/ldid" "$RUNNER_TEMP/micromamba"
+          "$RUNNER_TEMP/micromamba" create -y -r "$RUNNER_TEMP/mamba" -p "$HOME/llvm" -c conda-forge lld
+          ln -s "$HOME/llvm/bin/ld64.lld" "$HOME/llvm/bin/lld" "$HOME/tools/"
+          echo "$HOME/tools" >> "$GITHUB_PATH"
+
+      - name: Check build tools
+        run: |
+          which ldid gmake ld64.lld
+          ld64.lld --version
 
       - name: Build
         env:
