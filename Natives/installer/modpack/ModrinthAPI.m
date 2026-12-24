@@ -161,6 +161,11 @@
         NSString *url = [indexFile[@"downloads"] firstObject];
         NSString *sha = indexFile[@"hashes"][@"sha1"];
         NSString *path = [destPath stringByAppendingPathComponent:indexFile[@"path"]];
+        // The pack must not write outside of its own folder
+        if ([[indexFile[@"path"] pathComponents] containsObject:@".."]) {
+            [downloader finishDownloadWithErrorString:[NSString stringWithFormat:@"Unsafe path in modpack: %@", indexFile[@"path"]]];
+            return;
+        }
         NSUInteger size = [indexFile[@"fileSize"] unsignedLongLongValue];
         NSURLSessionDownloadTask *task = [downloader createDownloadTask:url size:size sha:sha altName:nil toPath:path];
         if (task) {

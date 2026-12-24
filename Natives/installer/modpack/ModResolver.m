@@ -64,7 +64,12 @@ static NSString* jsonArray(NSArray *array) {
     return @{@"loader": loader, @"mcVersion": mcVersion};
 }
 
-+ (NSArray<NSString *> *)apiLoadersForLoader:(NSString *)loader {
++ (NSArray<NSString *> *)apiLoadersForTarget:(NSDictionary *)target {
+    NSString *loader = target[@"loader"];
+    // NeoForge 1.20.1 also runs Forge mods
+    if ([loader isEqualToString:@"neoforge"] && [target[@"mcVersion"] isEqualToString:@"1.20.1"]) {
+        return @[@"neoforge", @"forge"];
+    }
     // Quilt also loads Fabric mods, which is what most mods ship
     return [loader isEqualToString:@"quilt"] ? @[@"quilt", @"fabric"] : @[loader];
 }
@@ -88,7 +93,7 @@ static NSString* jsonArray(NSArray *array) {
 
 + (BOOL)isVersion:(NSDictionary *)version compatibleWith:(NSDictionary *)target {
     if (![version[@"game_versions"] containsObject:target[@"mcVersion"]]) return NO;
-    for (NSString *loader in [self apiLoadersForLoader:target[@"loader"]]) {
+    for (NSString *loader in [self apiLoadersForTarget:target]) {
         if ([version[@"loaders"] containsObject:loader]) return YES;
     }
     return NO;
@@ -174,7 +179,7 @@ static NSString* jsonArray(NSArray *array) {
             }
             if (!version) {
                 NSArray *versions = fetch([NSString stringWithFormat:@"project/%@/version", pid], @{
-                    @"loaders": jsonArray([self apiLoadersForLoader:target[@"loader"]]),
+                    @"loaders": jsonArray([self apiLoadersForTarget:target]),
                     @"game_versions": jsonArray(@[target[@"mcVersion"]]),
                     @"include_changelog": @"false"
                 });

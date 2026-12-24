@@ -12,6 +12,7 @@
 
 @interface MinecraftResourceDownloadTask ()
 @property AFURLSessionManager* manager;
+@property(nonatomic) NSString *stagingPath;
 @end
 
 @implementation MinecraftResourceDownloadTask
@@ -290,6 +291,7 @@
     [self prepareForDownload];
 
     NSString *stagingPath = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    self.stagingPath = stagingPath;
     __block NSUInteger remaining = mods.count;
     NSMutableArray *tasks = [NSMutableArray new];
     for (NSDictionary *mod in mods) {
@@ -311,9 +313,7 @@
         [tasks addObject:task];
     }
 
-    // Drop the 1 byte we set initially
-    self.progress.totalUnitCount--;
-    self.textProgress.totalUnitCount--;
+    // The initial 1 byte stays pending until the files are moved into place
     [tasks makeObjectsPerformSelector:@selector(resume)];
 }
 
@@ -330,6 +330,7 @@
     [fm removeItemAtPath:stagingPath error:nil];
 
     if (success) {
+        self.progress.completedUnitCount++;
         showDialog(localize(@"mod.title.installed", nil), [[mods valueForKey:@"title"] componentsJoinedByString:@"\n"]);
     } else {
         [self finishDownloadWithErrorString:error.localizedDescription];
@@ -355,6 +356,9 @@
 
 - (void)finishDownloadWithErrorString:(NSString *)error {
     [self.progress cancel];
+    if (self.stagingPath) {
+        [NSFileManager.defaultManager removeItemAtPath:self.stagingPath error:nil];
+    }
     [self.manager invalidateSessionCancelingTasks:YES resetSession:YES];
     showDialog(localize(@"Error", nil), error);
     self.handleError();

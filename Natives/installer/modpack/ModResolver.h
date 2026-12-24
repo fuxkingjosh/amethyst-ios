@@ -14,7 +14,7 @@ typedef id (^ModResolverFetch)(NSString *endpoint, NSDictionary *params);
 + (NSDictionary *)targetForVersionId:(NSString *)versionId versionJSON:(NSDictionary *)versionJSON;
 
 // Loader names accepted by a target, as Modrinth spells them
-+ (NSArray<NSString *> *)apiLoadersForLoader:(NSString *)loader;
++ (NSArray<NSString *> *)apiLoadersForTarget:(NSDictionary *)target;
 
 + (NSString *)displayNameForLoader:(NSString *)loader;
 

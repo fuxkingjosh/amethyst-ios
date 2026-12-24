@@ -11,6 +11,7 @@
 @property(nonatomic) NSMutableArray *list;
 @property(nonatomic) NSString *query;
 @property(nonatomic) ModrinthAPI *modrinth;
+@property(nonatomic) BOOL reachedLastPage;
 @property(nonatomic) NSUInteger searchGeneration;
 @property(nonatomic) BOOL searching, resolving;
 @end
@@ -47,11 +48,13 @@
         @"isModpack": @(NO),
         @"name": query,
         @"mcVersion": self.target[@"mcVersion"],
-        @"loaders": [ModResolver apiLoadersForLoader:self.target[@"loader"]]
+        @"loaders": [ModResolver apiLoadersForTarget:self.target]
     };
     NSMutableArray *previous = prevList ? self.list.mutableCopy : nil;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        NSMutableArray *result = [self.modrinth searchModWithFilters:filters previousPageResult:previous];
+        // One instance per search, so a stale search cannot overwrite the state of a newer one
+        ModrinthAPI *api = [ModrinthAPI new];
+        NSMutableArray *result = [api searchModWithFilters:filters previousPageResult:previous];
         dispatch_async(dispatch_get_main_queue(), ^{
             // A newer search has been started meanwhile
             if (generation != self.searchGeneration) return;
@@ -59,11 +62,12 @@
             [self updateLoadingState];
             if (result) {
                 self.list = result;
+                self.reachedLastPage = api.reachedLastPage;
                 [self.tableView reloadData];
             } else {
                 // Allow the same query to be retried
                 if (!prevList) self.query = nil;
-                showDialog(localize(@"Error", nil), self.modrinth.lastError.localizedDescription);
+                showDialog(localize(@"Error", nil), api.lastError.localizedDescription);
             }
         });
     });
@@ -181,7 +185,7 @@
     UIImage *fallbackImage = [[UIImage imageNamed:@"DefaultProfile"] _imageWithSize:CGSizeMake(40, 40)];
     [cell.imageView setImageWithURL:[NSURL URLWithString:item[@"imageUrl"]] placeholderImage:fallbackImage];
 
-    if (!self.modrinth.reachedLastPage && indexPath.row == self.list.count-1) {
+    if (!self.reachedLastPage && indexPath.row == self.list.count-1) {
         [self loadSearchResultsWithPrevList:YES];
     }
 
