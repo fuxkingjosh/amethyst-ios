@@ -125,10 +125,12 @@ add_executable(AngelAuraAmethyst
 
   installer/FabricInstallViewController.m
   installer/ForgeInstallViewController.m
+  installer/ModInstallViewController.m
   installer/ModpackInstallViewController.m
   installer/FabricUtils.m
   installer/modpack/ModpackUtils.m
   installer/modpack/ModpackAPI.m
+  installer/modpack/ModResolver.m
   installer/modpack/CurseForgeAPI.m
   installer/modpack/ModrinthAPI.m
 

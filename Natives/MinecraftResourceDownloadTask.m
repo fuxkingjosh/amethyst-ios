@@ -282,6 +282,60 @@
     [task resume];
 }
 
+#pragma mark - Single mod installation
+
+// Everything is downloaded and verified in a temporary directory first,
+// so a failure does not leave a mod without its dependencies
+- (void)downloadMods:(NSArray<NSDictionary *> *)mods toPath:(NSString *)modsPath {
+    [self prepareForDownload];
+
+    NSString *stagingPath = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    __block NSUInteger remaining = mods.count;
+    NSMutableArray *tasks = [NSMutableArray new];
+    for (NSDictionary *mod in mods) {
+        NSString *sha = mod[@"sha1"];
+        NSString *path = [stagingPath stringByAppendingPathComponent:mod[@"filename"]];
+        NSUInteger size = MAX([mod[@"size"] unsignedLongLongValue], 1);
+        NSURLSessionDownloadTask *task = [self createDownloadTask:mod[@"url"] size:size sha:sha altName:nil toPath:path success:^{
+            // Always verify, even if SHA checking is turned off in settings
+            if (![self checkSHAIgnorePref:sha forFile:path altName:nil logSuccess:YES]) {
+                [self finishDownloadWithErrorString:[NSString stringWithFormat:@"Failed to verify file %@: SHA1 mismatch", path.lastPathComponent]];
+            } else if (--remaining == 0) {
+                [self installMods:mods from:stagingPath toPath:modsPath];
+            }
+        }];
+        if (!task) {
+            // Not allowed to download, the error has been shown already
+            return;
+        }
+        [tasks addObject:task];
+    }
+
+    // Drop the 1 byte we set initially
+    self.progress.totalUnitCount--;
+    self.textProgress.totalUnitCount--;
+    [tasks makeObjectsPerformSelector:@selector(resume)];
+}
+
+- (void)installMods:(NSArray<NSDictionary *> *)mods from:(NSString *)stagingPath toPath:(NSString *)modsPath {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSError *error;
+    BOOL success = [fm createDirectoryAtPath:modsPath withIntermediateDirectories:YES attributes:nil error:&error];
+    for (NSDictionary *mod in mods) {
+        if (!success) break;
+        NSString *dest = [modsPath stringByAppendingPathComponent:mod[@"filename"]];
+        [fm removeItemAtPath:dest error:nil];
+        success = [fm moveItemAtPath:[stagingPath stringByAppendingPathComponent:mod[@"filename"]] toPath:dest error:&error];
+    }
+    [fm removeItemAtPath:stagingPath error:nil];
+
+    if (success) {
+        showDialog(localize(@"mod.title.installed", nil), [[mods valueForKey:@"title"] componentsJoinedByString:@"\n"]);
+    } else {
+        [self finishDownloadWithErrorString:error.localizedDescription];
+    }
+}
+
 #pragma mark - Utilities
 
 - (void)prepareForDownload {

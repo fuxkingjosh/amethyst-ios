@@ -1,4 +1,8 @@
+#include <CommonCrypto/CommonDigest.h>
+
+#import "AFNetworking.h"
 #import "MinecraftResourceDownloadTask.h"
+#import "ModResolver.h"
 #import "ModrinthAPI.h"
 #import "PLProfiles.h"
 
@@ -17,11 +21,18 @@
     if (searchFilters[@"mcVersion"].length > 0) {
         [facetString appendFormat:@",[\"versions:%@\"]", searchFilters[@"mcVersion"]];
     }
+    // Loaders are listed as categories in search, any of them may match
+    NSArray<NSString *> *loaders = (id)searchFilters[@"loaders"];
+    if (loaders.count > 0) {
+        [facetString appendFormat:@",[\"categories:%@\"]", [loaders componentsJoinedByString:@"\",\"categories:"]];
+    }
     [facetString appendString:@"]"];
 
     NSDictionary *params = @{
         @"facets": facetString,
-        @"query": [searchFilters[@"name"] stringByReplacingOccurrencesOfString:@" " withString:@"+"],
+        @"query": searchFilters[@"isModpack"].boolValue ?
+            [searchFilters[@"name"] stringByReplacingOccurrencesOfString:@" " withString:@"+"] :
+            searchFilters[@"name"],
         @"limit": @(limit),
         @"index": @"relevance",
         @"offset": @(modrinthSearchResult.count)
@@ -40,7 +51,7 @@
             @"id": hit[@"project_id"],
             @"title": hit[@"title"],
             @"description": hit[@"description"],
-            @"imageUrl": hit[@"icon_url"]
+            @"imageUrl": [hit[@"icon_url"] isKindOfClass:NSString.class] ? hit[@"icon_url"] : @""
         }.mutableCopy];
     }
     self.reachedLastPage = result.count >= [response[@"total_hits"] unsignedLongValue];
@@ -72,6 +83,56 @@
     item[@"versionUrls"] = urls;
     item[@"versionHashes"] = hashes;
     item[@"versionDetailsLoaded"] = @(YES);
+}
+
+- (NSDictionary *)planForMod:(NSString *)projectId target:(NSDictionary *)target modsPath:(NSString *)modsPath errorString:(NSString **)errorString {
+    // Identify the installed jars by their hash, so they are not downloaded twice
+    NSMutableArray<NSString *> *hashes = [NSMutableArray new];
+    for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:modsPath error:nil]) {
+        if (![name.lowercaseString hasSuffix:@".jar"]) continue;
+        NSData *data = [NSData dataWithContentsOfFile:[modsPath stringByAppendingPathComponent:name]];
+        if (!data) continue;
+        unsigned char digest[CC_SHA1_DIGEST_LENGTH];
+        CC_SHA1(data.bytes, (CC_LONG)data.length, digest);
+        NSMutableString *hash = [NSMutableString stringWithCapacity:CC_SHA1_DIGEST_LENGTH * 2];
+        for (int i = 0; i < CC_SHA1_DIGEST_LENGTH; i++) {
+            [hash appendFormat:@"%02x", digest[i]];
+        }
+        [hashes addObject:hash];
+    }
+
+    NSArray *installed = @[];
+    if (hashes.count > 0) {
+        NSDictionary *response = [self postEndpoint:@"version_files" body:@{@"hashes": hashes, @"algorithm": @"sha1"}];
+        if (!response) {
+            *errorString = [NSString stringWithFormat:@"Could not check the installed mods: %@", self.lastError.localizedDescription];
+            return nil;
+        }
+        installed = response.allValues;
+    }
+
+    return [ModResolver planForProject:projectId target:target installed:installed fetch:^id(NSString *endpoint, NSDictionary *params) {
+        return [self getEndpoint:endpoint params:params];
+    } errorString:errorString];
+}
+
+- (id)postEndpoint:(NSString *)endpoint body:(NSDictionary *)body {
+    __block id result;
+    dispatch_group_t group = dispatch_group_create();
+    dispatch_group_enter(group);
+    NSString *url = [NSString stringWithFormat:@"%@/%@", self.baseURL, endpoint];
+    AFHTTPSessionManager *manager = [AFHTTPSessionManager manager];
+    manager.requestSerializer = [AFJSONRequestSerializer serializer];
+    [manager POST:url parameters:body headers:@{@"User-Agent": ModpackAPI.userAgent} progress:nil
+    success:^(NSURLSessionTask *task, id obj) {
+        result = obj;
+        dispatch_group_leave(group);
+    } failure:^(NSURLSessionTask *operation, NSError *error) {
+        self.lastError = error;
+        dispatch_group_leave(group);
+    }];
+    dispatch_group_wait(group, DISPATCH_TIME_FOREVER);
+    return result;
 }
 
 - (void)downloader:(MinecraftResourceDownloadTask *)downloader submitDownloadTasksFromPackage:(NSString *)packagePath toPath:(NSString *)destPath {

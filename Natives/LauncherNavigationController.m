@@ -131,6 +131,10 @@ static void *ProgressObserverContext = &ProgressObserverContext;
         selector:@selector(receiveNotification:) 
         name:@"InstallModpack"
         object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
+        selector:@selector(receiveModsNotification:)
+        name:@"InstallMods"
+        object:nil];
 
     if ([BaseAuthenticator.current isKindOfClass:MicrosoftAuthenticator.class]) {
         // Perform token refreshment on startup
@@ -420,6 +424,29 @@ static void *ProgressObserverContext = &ProgressObserverContext;
                 context:ProgressObserverContext];
         });
     });
+}
+
+- (void)receiveModsNotification:(NSNotification *)notification {
+    if (self.task) {
+        showDialog(localize(@"Error", nil), localize(@"mod.error.busy", nil));
+        return;
+    }
+    [self setInteractionEnabled:NO forDownloading:YES];
+    self.task = [MinecraftResourceDownloadTask new];
+    __weak LauncherNavigationController *weakSelf = self;
+    self.task.handleError = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf setInteractionEnabled:YES forDownloading:YES];
+            weakSelf.task = nil;
+            weakSelf.progressVC = nil;
+        });
+    };
+    [self.task downloadMods:notification.userInfo[@"mods"] toPath:notification.userInfo[@"path"]];
+    self.progressViewMain.observedProgress = self.task.progress;
+    [self.task.progress addObserver:self
+        forKeyPath:@"fractionCompleted"
+        options:NSKeyValueObservingOptionInitial
+        context:ProgressObserverContext];
 }
 
 - (void)invokeAfterJITEnabled:(void(^)(void))handler {

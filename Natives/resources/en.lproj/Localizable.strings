@@ -332,3 +332,13 @@
 "controller_configurator.section.footer.menu_mappings" = "Bindings when the mouse is not locked, such as on the title screen or in the pause menu.";
 "controller_configurator.section.controller_style" = "Controller type";
 "controller_configurator.section.footer.controller_style" = "Show different controller button names in this configurator.";
+"mod.title.browse" = "Browse mods";
+"mod.detail.browse" = "Install a Modrinth mod into the selected profile";
+"mod.title.install" = "Install mods";
+"mod.title.installed" = "Mods installed";
+"mod.button.install" = "Install";
+"mod.message.already_installed" = "Already installed, with all required mods.";
+"mod.message.present" = "Already installed: %@";
+"mod.error.busy" = "Another download is in progress. Try again when it finishes.";
+"mod.error.no_loader" = "The selected profile \"%@\" (%@) has no mod loader. Select a Fabric, Quilt, Forge or NeoForge profile first.";
+"profile.section.mods" = "Mods";
