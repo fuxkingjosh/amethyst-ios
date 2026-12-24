@@ -9,7 +9,11 @@ on:
 jobs:
   build:
     name: Build iOS app
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,13 +40,13 @@ jobs:
       - name: Upload ipa
         uses: actions/upload-artifact@v4
         with:
-          name: Obsidia.ipa
+          name: Obsidia-${{ matrix.runner }}.ipa
           path: artifacts/org.angelauramc.amethyst-*-ios.ipa
           if-no-files-found: error
 
       - name: Upload TrollStore tipa
         uses: actions/upload-artifact@v4
         with:
-          name: Obsidia-trollstore.tipa
+          name: Obsidia-trollstore-${{ matrix.runner }}.tipa
           path: artifacts/org.angelauramc.amethyst-*-ios-trollstore.tipa
           if-no-files-found: error
