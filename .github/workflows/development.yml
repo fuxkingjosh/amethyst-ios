@@ -49,13 +49,20 @@ jobs:
           which ldid gmake ld64.lld
           ld64.lld --version
 
+      # The source uses iOS 26 APIs, so the older default Xcode cannot compile it.
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
       - name: Build
         env:
           CMAKE_POLICY_VERSION_MINIMUM: '3.5'
         run: |
           export BOOTJDK="$JAVA_HOME/bin"
-          gmake -j$(sysctl -n hw.ncpu) package PLATFORM=2
-          gmake -j$(sysctl -n hw.ncpu) package PLATFORM=2 TROLLSTORE_JIT_ENT=1
+          gmake -k -j$(sysctl -n hw.ncpu) package PLATFORM=2
+          gmake -k -j$(sysctl -n hw.ncpu) package PLATFORM=2 TROLLSTORE_JIT_ENT=1
 
       - name: Upload ipa
         uses: actions/upload-artifact@v4
